@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import me.wjz.kitten.privilege.SelfGrants
 
 /**
@@ -28,10 +29,16 @@ object SystemPermissions {
     /**
      * 能不能发通知。提醒响的时候要靠通知上的"知道了"让它停下来：没有通知的话铃声照样响，用户却找不到
      * 地方关（只能等它自己停），所以排提醒前要先看这一项。
+     *
+     * POST_NOTIFICATIONS 的运行时权限是 API 33 才有的；更早的系统上只看渠道开关
+     * （areNotificationsEnabled），装上就是开的。
      */
-    fun canNotify(context: Context): Boolean =
-        granted(context, Manifest.permission.POST_NOTIFICATIONS) &&
-            context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+    fun canNotify(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!granted(context, Manifest.permission.POST_NOTIFICATIONS)) return false
+        }
+        return context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+    }
 
     /**
      * 缺了 [what]（"闹钟和提醒""日历""使用情况访问""通知"这种系统设置里的叫法）时给模型的话：开增强模式

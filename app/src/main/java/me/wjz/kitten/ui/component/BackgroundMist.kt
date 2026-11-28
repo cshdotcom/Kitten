@@ -1,6 +1,6 @@
 package me.wjz.kitten.ui.component
 
-import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TransformOrigin
@@ -38,12 +41,17 @@ import me.wjz.kitten.ui.theme.KittenTheme
  * 内层必须是离屏合成：不离屏的话，外层的放大只是一个坐标变换，着色器还是会在放大后的
  * 每个像素上逐个执行，等于没省。离屏后渲染发生在小纹理上，外层放大只是拉伸这张纹理。
  *
- * @param time 雾的时间（秒）。在绘制阶段才读，时间推进只让雾这一层重画。
+ * ## 降级（低于 Android 13）
+ *
+ * AGSL 不可用时画两团静态的径向渐变，位置、颜色和真实现同一套：没有卷动的质感，
+ * 但背景不至于一块平。静态也就不用每帧重画，反而更省电。
+ *
+ * @param time 雾的时间（秒）。在绘制阶段才读，时间推进只让雾这一层重画；降级路径不读它。
  */
 @Composable
 internal fun BackgroundMist(time: () -> Float, modifier: Modifier = Modifier) {
     val colors = KittenTheme.colors
-    val shader = remember { RuntimeShader(BackgroundMistShader) }
+    val shader = remember { AgslCompat.newShader(BackgroundMistShader) }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -55,11 +63,33 @@ internal fun BackgroundMist(time: () -> Float, modifier: Modifier = Modifier) {
                 .size(maxWidth / MistDownscale, maxHeight / MistDownscale)
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawBehind {
-                    shader.setFloatUniform("size", size.width, size.height)
-                    shader.setFloatUniform("time", time())
-                    shader.setColorUniform("haze", colors.backgroundMistHaze.toArgb())
-                    shader.setColorUniform("light", colors.backgroundMistLight.toArgb())
-                    drawRect(brush = ShaderBrush(shader))
+                    // 版本判断写在调用点：AGSL 的那套 uniform 调用都是 API 33 的，lint 要看得见守卫。
+                    // shader 非空本身就意味着系统支持（AgslCompat 只在 33+ 返回非 null），这里再写
+                    // 一遍 SDK_INT 是给静态检查看的，运行时不多花任何东西。
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) {
+                        shader.setFloatUniform("size", size.width, size.height)
+                        shader.setFloatUniform("time", time())
+                        shader.setColorUniform("haze", colors.backgroundMistHaze.toArgb())
+                        shader.setColorUniform("light", colors.backgroundMistLight.toArgb())
+                        drawRect(brush = ShaderBrush(shader))
+                    } else {
+                        // AGSL 退路：两团静态渐变，位置和颜色对着真实现定的。
+                        val long = maxOf(size.width, size.height)
+                        drawRect(
+                            Brush.radialGradient(
+                                colors = listOf(colors.backgroundMistLight.copy(alpha = 0.35f), Color.Transparent),
+                                center = Offset(size.width * 0.3f, size.height * 0.25f),
+                                radius = long * 0.8f,
+                            ),
+                        )
+                        drawRect(
+                            Brush.radialGradient(
+                                colors = listOf(colors.backgroundMistHaze.copy(alpha = 0.5f), Color.Transparent),
+                                center = Offset(size.width * 0.75f, size.height * 0.7f),
+                                radius = long * 0.9f,
+                            ),
+                        )
+                    }
                 },
         )
     }

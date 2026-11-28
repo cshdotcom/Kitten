@@ -3,6 +3,7 @@ package me.wjz.kitten.agent.tools
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.wjz.kitten.agent.AgentTool
@@ -44,7 +45,14 @@ class ListAppsTool(private val context: Context) : AgentTool {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 
         val apps = runCatching {
-            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+            // 带 ResolveInfoFlags 的新重载是 API 33 才有；旧重载在所有版本上语义一致，
+            // 低于 33 的系统走旧重载，不需要任何额外行为。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, 0)
+            }
         }.getOrElse {
             return@withContext "ERROR query_failed: 读取应用列表失败：${it.message}"
         }

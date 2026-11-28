@@ -2,6 +2,7 @@ package me.wjz.kitten.a11y
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
@@ -80,7 +81,41 @@ object ScreenReader {
      */
     const val MAX_CHILDREN_PER_NODE = 512
 
-    /** 无障碍服务没连上时为 null——没开启、或刚被系统重启。 */
+    /**
+     * 每块屏各有哪些窗口。getWindowsOnAllDisplays 是 API 30 才有的；更早的系统只有
+     * 主屏，getWindows() 看到的就是全部，等价于只含 DEFAULT_DISPLAY 的一张表。
+     */
+    private fun windowsByDisplay(service: AccessibilityService): Map<Int, List<AccessibilityWindowInfo>> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val byDisplay = service.windowsOnAllDisplays
+            buildMap {
+                for (i in 0 until byDisplay.size) {
+                    put(byDisplay.keyAt(i), byDisplay.valueAt(i).orEmpty())
+                }
+            }
+        } else {
+            mapOf(Display.DEFAULT_DISPLAY to service.windows.orEmpty().toList())
+        }
+
+    /**
+     * 取窗口的根节点：带预取策略位的重载是 API 33 才有，老系统用普通重载（预取走
+     * 系统默认策略，没有 HYBRID/不可中断那层优化，能用，只是慢一点）。
+     */
+    private fun rootOf(window: AccessibilityWindowInfo): AccessibilityNodeInfo? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            window.getRoot(PREFETCH)
+        } else {
+            window.root
+        }
+
+    /** 取子节点，版本分支同 [rootOf]。 */
+    private fun childOf(node: AccessibilityNodeInfo, index: Int): AccessibilityNodeInfo? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            node.getChild(index, PREFETCH)
+        } else {
+            node.getChild(index)
+        }
+
     private val service: AccessibilityService?
         get() = MyAccessibilityService.peek()
 
@@ -113,12 +148,11 @@ object ScreenReader {
         val startedAtWall = System.currentTimeMillis()
         val startedAt = SystemClock.elapsedRealtime()
 
-        val byDisplay = service.windowsOnAllDisplays
-        if (byDisplay.indexOfKey(displayId) < 0) {
+        val byDisplay = windowsByDisplay(service)
+        val windows = byDisplay[displayId] ?: run {
             Log.w(TAG, "display=$displayId 不在窗口列表里，可能已被释放")
             return CaptureResult.Failed(ScreenError.DisplayGone(displayId))
         }
-        val windows = byDisplay.get(displayId).orEmpty()
         if (windows.isEmpty()) {
             return CaptureResult.Failed(ScreenError.DisplayEmpty(displayId))
         }
@@ -175,11 +209,10 @@ object ScreenReader {
         packageName: String,
         expectedDisplayId: Int,
     ): ScreenError? {
-        val byDisplay = service.windowsOnAllDisplays
+        val byDisplay = windowsByDisplay(service)
         val foundOn = mutableListOf<Int>()
-        for (i in 0 until byDisplay.size) {
-            val displayId = byDisplay.keyAt(i)
-            val hit = byDisplay.valueAt(i).orEmpty().any { window ->
+        for ((displayId, windows) in byDisplay) {
+            val hit = windows.any { window ->
                 runCatching { window.root?.packageName?.toString() }.getOrNull() == packageName
             }
             if (hit) {
@@ -233,7 +266,7 @@ object ScreenReader {
         budget: Budget,
     ): UiWindow {
         val bounds = Rect().also { window.getBoundsInScreen(it) }
-        val root = runCatching { window.getRoot(PREFETCH) }
+        val root = runCatching { rootOf(window) }
             .onFailure { Log.w(TAG, "取 window#${window.id} 的根节点失败", it) }
             .getOrNull()
         val tree = root?.let { readNode(it, depth = 0, index = 0, budget = budget) }
@@ -285,7 +318,7 @@ object ScreenReader {
                 for (i in 0 until limit) {
                     // 取不到就跳过继续试下一个，不中断整次抓取：遍历期间界面可能在变，
                     // 个别节点刚好被回收是常态，不该让它连累后面的兄弟节点。
-                    val child = runCatching { node.getChild(i, PREFETCH) }.getOrNull() ?: continue
+                    val child = runCatching { childOf(node, i) }.getOrNull() ?: continue
                     readNode(child, depth + 1, i, budget)?.let { add(it) }
                 }
             }

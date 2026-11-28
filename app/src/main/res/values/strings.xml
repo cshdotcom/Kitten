@@ -24,6 +24,8 @@
     <string name="setup_privilege_action_pair">开始配对</string>
     <string name="setup_privilege_needs_notification">配对码要填在通知里，请允许通知权限</string>
     <string name="setup_privilege_no_developer_options">打不开开发者选项，请手动进入『设置 → 开发者选项 → 无线调试』</string>
+    <!-- Android 9/10：没有无线调试这项系统功能，增强模式整体不可用 -->
+    <string name="setup_privilege_unsupported">此系统不支持增强模式：它要用的「无线调试」是 Android 11 才有的。对话、提醒、日历、看手机状态这些功能照常可用，操作其他应用需要 Android 11 及以上。</string>
 
     <!-- 引导页 · 特权连接状态 -->
     <string name="setup_privilege_state_idle">未连接</string>

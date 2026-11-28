@@ -1,6 +1,15 @@
 package me.wjz.kitten.ui.component
 
 import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -11,12 +20,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.center
-import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.first
 import me.wjz.kitten.ui.theme.GlowColors
 import me.wjz.kitten.ui.theme.KittenColors
@@ -34,7 +37,11 @@ import me.wjz.kitten.ui.theme.KittenColors
  * 白色。所以现在按底色选雾的颜色：白玻璃上是天依蓝的雾，天依蓝填色上是白雾，见
  * [KittenColors.glowOnGlass] / [KittenColors.glowOnAccent]。
  *
- * 不需要降级分支：AGSL（`RuntimeShader`）是 Android 13 加的，本项目 minSdk 就是 33。
+ * ## 降级
+ *
+ * AGSL 是 Android 13 才有的。更老的系统上 [GlassGlow.shader] 为 null，画一团静态的
+ * 径向渐变代替：没有噪声的质感和卷动，但位置、颜色、亮度和真实现一致，按压反馈仍然
+ * 看得见。
  *
  * ## 性能
  *
@@ -49,8 +56,9 @@ class GlassGlow internal constructor() {
         internal set
 
     // 第一次真正要画的时候才编译着色器：设置页上十几个控件各带一份光雾，大部分可能
-    // 从来不会被按，没必要在页面组合时一口气编译十几个着色器。
-    internal val shader: RuntimeShader by lazy { RuntimeShader(MistShader) }
+    // 从来不会被按，没必要在页面组合时一口气编译十几个着色器。低于 Android 13 时
+    // 为 null，画渐变退路。
+    internal val shader: RuntimeShader? by lazy { AgslCompat.newShader(MistShader) }
 }
 
 /**
@@ -100,19 +108,46 @@ fun DrawScope.drawGlassGlow(
 ) {
     if (intensity <= VisibleThreshold || size.width <= 0f || size.height <= 0f) return
     val focus = if (center.isSpecified) center else size.center
-    glow.shader.apply {
-        setFloatUniform("size", size.width, size.height)
-        setFloatUniform("touch", focus.x, focus.y)
-        setFloatUniform("time", glow.time)
-        setFloatUniform("intensity", intensity.coerceIn(0f, 1f))
-        setColorUniform("tint", colors.tint.toArgb())
-        setColorUniform("coreTint", colors.core.toArgb())
+    val shader = glow.shader
+    // 版本判断写在调用点：AGSL 的那套 uniform 调用都是 API 33 的，lint 要看得见守卫。
+    // shader 非空本身就意味着系统支持（AgslCompat 只在 33+ 返回非 null）。
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) {
+        shader.apply {
+            setFloatUniform("size", size.width, size.height)
+            setFloatUniform("touch", focus.x, focus.y)
+            setFloatUniform("time", glow.time)
+            setFloatUniform("intensity", intensity.coerceIn(0f, 1f))
+            setColorUniform("tint", colors.tint.toArgb())
+            setColorUniform("coreTint", colors.core.toArgb())
+        }
+        // 同一个 RuntimeShader 改了 uniform 之后，Paint 在下一次绘制时会自己同步，不用重建。
+        drawRect(brush = ShaderBrush(shader))
+    } else {
+        // AGSL 不可用（低于 Android 13）：一团静态的径向渐变。两层同心的光晕近似
+        // 「外围 tint、指尖 core」的结构，亮度随 intensity。
+        val radius = maxOf(size.width, size.height) * FallbackHaloRadius
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    colors.core.copy(alpha = intensity * FallbackCoreAlpha),
+                    colors.tint.copy(alpha = intensity * FallbackHaloAlpha),
+                    Color.Transparent,
+                ),
+                center = focus,
+                radius = radius,
+            ),
+        )
     }
-    // 同一个 RuntimeShader 改了 uniform 之后，Paint 在下一次绘制时会自己同步，不用重建。
-    drawRect(brush = ShaderBrush(glow.shader))
 }
 
 private const val VisibleThreshold = 0.001f
+
+/** 渐变退路的光晕半径（相对控件长边）。 */
+private const val FallbackHaloRadius = 0.9f
+
+/** 渐变退路里光芯和光晕的浓度。对着 AGSL 版的视觉强度定的，不用很准。 */
+private const val FallbackCoreAlpha = 0.45f
+private const val FallbackHaloAlpha = 0.28f
 
 /*
  * 坐标统一除以高度归一化：同一团雾放在 48dp 的按钮和 56dp 的 tab 滑块上，颗粒大小

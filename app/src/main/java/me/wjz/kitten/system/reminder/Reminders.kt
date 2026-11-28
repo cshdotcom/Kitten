@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +80,11 @@ object Reminders {
     /** 排一条提醒，存下来。返回失败的原因，成功是 null。 */
     fun schedule(context: Context, reminder: Reminder): String? {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return "系统没有闹钟服务"
-        if (!alarms.canScheduleExactAlarms()) {
+        // canScheduleExactAlarms 是 API 31 才有的检查；更早的系统上装上就有 SCHEDULE_EXACT_ALARM，
+        // 想排就能排，不用问。
+        val exactAllowed =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
+        if (!exactAllowed) {
             return "没有「闹钟和提醒」权限，定不了准点的提醒"
         }
         return try {

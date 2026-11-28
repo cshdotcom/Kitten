@@ -3,9 +3,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// 版本号只改这一处：versionName 和打包出来的文件名（见下面的 base）都跟着它。发版时 tag 写成 v 加上它，比如 v0.1.0；
+// 版本号只改这一处：versionName 和打包出来的文件名（见下面的 base）都跟着它。发版时 tag 写成 v 加上它，比如 v0.2.0；
 // defaultConfig 里的 versionCode 每发一版也要加 1，比旧的小的话系统不让覆盖安装。
-val kittenVersionName = "0.1.0"
+val kittenVersionName = "0.2.0"
+
+// CI 里签名：密钥不进仓库，从环境变量来（GitHub Actions 的 secrets，见
+// .github/workflows/android.yml）。四个变量都有时才创建签名配置，本地构建缺变量就
+// 保持原样——产出的还是 unsigned 包，行为和没有这段代码时完全一致。
+val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 
 android {
     namespace = "me.wjz.kitten"
@@ -13,22 +21,25 @@ android {
 
     defaultConfig {
         applicationId = "me.wjz.kitten"
-        // 地板定在 Android 13（API 33）。这不是保守，是三条硬约束叠出来的结果：
+        // 地板定在 Android 9（API 28）：对话、模型、无障碍读屏、提醒、日历这些核心能力在 9 上都能跑。
         //
-        // API 30：无线调试本身才出现。而我们刻意不支持 root、也不碰电脑，
-        //         手机内无线 ADB 是唯一的提权路径，所以没有更低的退路。
-        //         （Shizuku 能压到 24，是因为它还留着 root 和电脑 adb 两条路。）
+        // 0.2.0 起从 33 降下来，核心功能全面支持 Android 9+。增强模式（privilege 模块）
+        // 仍受系统本身的限制，按版本降级而不是整个 App 不可用：
+        //
+        // API 30：无线调试本身才出现。Android 9/10 上手机内无线 ADB 这条提权路径
+        //         不存在（我们刻意不支持 root、也不碰电脑），增强模式整体不可用，
+        //         配对引导会明确提示需要 Android 11+，其余功能照常。
         // API 31：BinderSender 把 binder 交回 App 走的是 IContentProvider.call
-        //         的 AttributionSource 签名，API 30 上签名不同。低于 31 整条
-        //         特权链路根本跑不通，装上也只是个摆设。
-        // API 33：开机自动恢复特权进程要靠系统记住"受信任的 WiFi 网络"，
+        //         的 AttributionSource 签名，API 30 上签名不同。Android 11 上走
+        //         旧签名的退路（见 BinderSender），个别不稳的机型会提示连不上。
+        // API 33：开机自动恢复特权进程要靠系统记住受信任的 WiFi 网络，
         //         而 adb_temp_keys.xml 的解析 bug 到 Android 13 才修
         //         （AOSP change 2128832，Bug 236299256）。在那之前每次重启
         //         都会被当成陌生网络、弹框等用户确认，无人值守就无从谈起。
         //         Shizuku 的开机自启也正是卡在 TIRAMISU 这一刀。
-        minSdk = 33
+        minSdk = 28
         targetSdk = 37
-        versionCode = 1
+        versionCode = 2
         versionName = kittenVersionName
 
         // 原生库只带 arm64。Android 13 起的手机几乎都是 arm64，带上 32 位 arm、x86 那几份只是白白撑大包：
@@ -36,6 +47,18 @@ android {
         // 机型）装不上；x86_64 的模拟器要靠系统镜像自带的 arm 转译（Android 11 起的镜像有）才跑得了。
         ndk {
             abiFilters += "arm64-v8a"
+        }
+    }
+
+    // 见文件顶上的说明：变量都齐了才建签名配置。
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -49,6 +72,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (releaseKeystorePath != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

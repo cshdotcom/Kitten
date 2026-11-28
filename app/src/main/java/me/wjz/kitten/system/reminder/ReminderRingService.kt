@@ -12,13 +12,16 @@ import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import androidx.core.app.ServiceCompat
 import me.wjz.kitten.MainActivity
 import me.wjz.kitten.R
 
@@ -87,7 +90,10 @@ class ReminderRingService : Service() {
                     // 进来的必须先 startForeground 一下，不然系统会当成没按规矩来、把进程弄崩。
                     Log.i(TAG, "要响的提醒已经不在了，不响")
                     if (ringing == null) {
-                        startForeground(
+                        // ServiceCompat 在 API 29 以下自动退回不带 serviceType 的旧重载（那个参数
+                        // 在老系统上不存在也用不上），不用自己分叉。
+                        ServiceCompat.startForeground(
+                            this,
                             RING_NOTIFICATION_ID,
                             buildRinging(Reminder(id.orEmpty(), "", "", 0)),
                             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
@@ -118,7 +124,12 @@ class ReminderRingService : Service() {
         // 响了就从"还没响的"里拿掉：任务页上不再列它；要再提醒时重新排、重新存。
         ReminderStore.remove(this, reminder.id)
 
-        startForeground(RING_NOTIFICATION_ID, buildRinging(reminder), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        ServiceCompat.startForeground(
+            this,
+            RING_NOTIFICATION_ID,
+            buildRinging(reminder),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+        )
         // 换了一条接着响：铃声、震动从头来。
         silence()
         playSound()
@@ -149,13 +160,32 @@ class ReminderRingService : Service() {
         }.onFailure { Log.w(TAG, "铃声放不出来，只震动", it) }.getOrNull()
     }
 
+    /** 拿震动器：VibratorManager 是 API 31 才有，之前直接 getSystemService(Vibrator)。 */
+    private fun vibrator(): Vibrator? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Vibrator::class.java)
+        }
+
     private fun vibrate() {
-        val vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
-        vibrator.vibrate(
-            // 震 0.8 秒、停 0.6 秒，一直重复（repeat = 0 表示从头循环）。
-            VibrationEffect.createWaveform(longArrayOf(0, 800, 600), 0),
-            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
-        )
+        val vibrator = vibrator() ?: return
+        // 震 0.8 秒、停 0.6 秒，一直重复（repeat = 0 表示从头循环）。
+        val pattern = VibrationEffect.createWaveform(longArrayOf(0, 800, 600), 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // VibrationAttributes 是 API 33 才有的，标成闹钟用途，勿扰模式也放行。
+            vibrator.vibrate(pattern, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+        } else {
+            // 老系统用 AudioAttributes 表达同样的意图。
+            vibrator.vibrate(
+                pattern,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+        }
     }
 
     /** 停下所有声音和震动，收掉响铃的通知，服务退出。 */
@@ -174,7 +204,7 @@ class ReminderRingService : Service() {
             current.release()
         }
         player = null
-        getSystemService(VibratorManager::class.java)?.defaultVibrator?.cancel()
+        vibrator()?.cancel()
     }
 
     override fun onDestroy() {

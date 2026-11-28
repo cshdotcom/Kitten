@@ -2,7 +2,9 @@ package me.wjz.kitten.a11y
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
+import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -33,6 +35,9 @@ import kotlin.math.roundToInt
  */
 object A11yScreenshot {
 
+    /** SecurityException 时抛不出异常层（Raw 不带异常），用这个负数错码带回描述；系统自己的错码都是非负的。 */
+    private const val NO_CAPABILITY_SENTINEL = -1
+
     private const val TAG = "KittenA11yShot"
 
     /** 截图的结果。失败时 [Failed.message] 是给模型读的一行，和 [ScreenError.describe] 一个路子。 */
@@ -54,7 +59,26 @@ object A11yScreenshot {
         val service = MyAccessibilityService.peek()
             ?: return Shot.Failed(ScreenError.ServiceUnavailable.describe())
 
-        val raw = try {
+        // takeScreenshot 是 Android 11（API 30）才有的。更老的系统上不进这条道，
+        // 直接告诉模型改用读节点树（read_screen），那里不依赖系统版本。
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return Shot.Failed(
+                "ERROR no_screenshot_capability: 这台设备的系统低于 Android 11，无障碍服务截不了屏。这次先改用 read_screen。",
+            )
+        }
+
+        val raw = takeShot(service, displayId)
+
+        return when (raw) {
+            is Raw.Failure -> Shot.Failed(describeFailure(displayId, raw.errorCode))
+            is Raw.Success -> withContext(Dispatchers.Default) { encode(raw.result, maxEdge, quality) }
+        }
+    }
+
+    /** 真正调系统 takeScreenshot 的那一层，只会在 API 30+ 上被走到（见上上面的版本门）。 */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun takeShot(service: AccessibilityService, displayId: Int): Raw =
+        try {
             // 类型参数不能省：两个回调分别 resume 了 Success 和 Failure，不写的话会被推成 Nothing。
             suspendCancellableCoroutine<Raw> { continuation ->
                 // 回调在哪个线程跑都行，它只是把结果交给协程。
@@ -80,19 +104,11 @@ object A11yScreenshot {
         } catch (e: SecurityException) {
             // 配置里声明了 canTakeScreenshot，但服务还没拿到这项能力。
             Log.w(TAG, "无障碍服务没有截屏能力", e)
-            return Shot.Failed(
-                "ERROR no_screenshot_capability: 无障碍服务没有截屏能力。刚更新过 Kitten 的话，" +
-                    "可能要在系统设置里把 Kitten 的无障碍关掉再打开一次。这次先改用 read_screen。",
-            )
+            Raw.Failure(NO_CAPABILITY_SENTINEL)
         }
 
-        return when (raw) {
-            is Raw.Failure -> Shot.Failed(describeFailure(displayId, raw.errorCode))
-            is Raw.Success -> withContext(Dispatchers.Default) { encode(raw.result, maxEdge, quality) }
-        }
-    }
-
-    /** 硬件位图 → 内存里的位图 → 缩小 → JPEG。不管成没成功，显存缓冲都要还掉。 */
+    /** 硬件位图 → 内存里的位图 → 缩小 → JPEG。不管成没成功，显存缓冲都要还掉。只会在 API 30+ 上被走到。 */
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun encode(shot: AccessibilityService.ScreenshotResult, maxEdge: Int, quality: Int): Shot {
         val buffer = shot.hardwareBuffer
         return try {
@@ -134,6 +150,9 @@ object A11yScreenshot {
     }
 
     private fun describeFailure(displayId: Int, errorCode: Int): String = when (errorCode) {
+        NO_CAPABILITY_SENTINEL ->
+            "ERROR no_screenshot_capability: 无障碍服务没有截屏能力。刚更新过 Kitten 的话，" +
+                "可能要在系统设置里把 Kitten 的无障碍关掉再打开一次。这次先改用 read_screen。"
         AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT ->
             "ERROR too_frequent: 截得太快了，系统要求两次截图至少隔半秒左右。先 wait 一下再截。"
         AccessibilityService.ERROR_TAKE_SCREENSHOT_INVALID_DISPLAY ->

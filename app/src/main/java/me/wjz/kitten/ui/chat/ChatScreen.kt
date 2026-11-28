@@ -245,9 +245,12 @@ fun ChatScreen(
         ChatInputBar(
             backdrop = overBackdrop,
             // 没连上增强模式不让发：发了 Kitten 也办不了，见 PairingGate。
-            enabled = state.canSend && gate.ready,
+            // 例外是系统本身不支持增强模式（Android 11 以下没有无线调试）：那种情况拦着也没有意义，
+            // 对话、提醒、日历这些不靠增强模式的功能照常用。
+            enabled = state.canSend && (gate.ready || !gate.supported),
             hint = when {
-                !gate.ready -> if (gate.busy) "正在连接增强模式…" else "先连上增强模式才能开始哦～"
+                gate.supported && !gate.ready ->
+                    if (gate.busy) "正在连接增强模式…" else "先连上增强模式才能开始哦～"
                 !state.isModelConfigured -> "请先在设置里配置模型"
                 else -> null
             },

@@ -1,7 +1,7 @@
 package me.wjz.kitten.ui.component
 
 import android.content.Context
-import android.graphics.RuntimeShader
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -319,7 +319,8 @@ private class GlassMistNode(
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode, CompositionLocalConsumerModifierNode {
 
     // 第一次真正要画的时候才编译着色器：设置页上好几块卡片，没必要在组合时一口气编译。
-    private val shader by lazy { RuntimeShader(MistShader) }
+    // AGSL 不可用（低于 Android 13）时是 null，draw 里跳过整段雾。
+    private val shader by lazy { AgslCompat.newShader(MistShader) }
 
     /** 没指定 [seed] 时用的随机起点，几块卡片的雾不会长得一模一样。 */
     private val randomSeed = Random.nextFloat() * 100f
@@ -357,7 +358,14 @@ private class GlassMistNode(
 
     override fun ContentDrawScope.draw() {
         val layer = layer
-        if (layer != null && size.width >= 1f && size.height >= 1f) {
+        val shader = shader
+        // 版本判断写在调用点：AGSL 的那套 uniform 调用都是 API 33 的，lint 要看得见守卫。
+        // shader 非空本身就意味着系统支持（AgslCompat 只在 33+ 返回非 null），这里再写
+        // 一遍 SDK_INT 是给静态检查看的，运行时不多花任何东西。
+        if (layer != null && shader != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            size.width >= 1f && size.height >= 1f
+        ) {
             if (onScreen) GlassMistTicker.demand(currentValueOf(LocalContext))
 
             val colors = currentValueOf(LocalKittenColors)
@@ -403,8 +411,8 @@ private class GlassMistNode(
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         onScreen = !coordinates.boundsInWindow().isEmpty
         // 滚进屏幕、切到这一页时，时钟可能正停着，而位置变化不会让雾重画——这里推它一下，
-        // 不然雾会停在滚出去时的那一帧。
-        if (onScreen) GlassMistTicker.demand(currentValueOf(LocalContext))
+        // 不然雾会停在滚出去时的那一帧。AGSL 不可用时没有雾，也不需要推时钟。
+        if (onScreen && AgslCompat.supported) GlassMistTicker.demand(currentValueOf(LocalContext))
     }
 
     /** 雾裁成组件的形状。尺寸、方向、形状不变时复用上一次的 Path。 */

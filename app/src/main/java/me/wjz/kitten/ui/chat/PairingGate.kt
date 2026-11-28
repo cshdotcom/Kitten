@@ -69,6 +69,7 @@ import me.wjz.kitten.AppVisibility
 import me.wjz.kitten.R
 import me.wjz.kitten.privilege.PrivilegeManager
 import me.wjz.kitten.privilege.PrivilegeState
+import me.wjz.kitten.privilege.PrivilegeSupport
 import me.wjz.kitten.privilege.client.WirelessDebugController
 import me.wjz.kitten.ui.component.LocalFrostedBackdrop
 import me.wjz.kitten.ui.component.detectGlassPress
@@ -79,6 +80,9 @@ import me.wjz.kitten.ui.theme.KittenTheme
  * 配对引导要的几样状态，见 [rememberPairingGate]。
  *
  * @param shown 引导页该不该摆着。
+ * @param supported 这台设备能不能用增强模式（Android 11+ 才有无线调试）。不能用时引导页
+ *   不摆、输入框照常能用：对话、提醒这些不靠增强模式的功能在老系统上照常，操作应用的
+ *   工具会如实报错。
  * @param ready 特权进程连上了。输入框看它，不看 [shown]：退场那一秒多引导页还摆着，输入框已经能用了。
  * @param lit 大圆亮起来：连上了，而且用户看得见。
  * @param busy 正在配对、连接。
@@ -87,6 +91,7 @@ import me.wjz.kitten.ui.theme.KittenTheme
 @Immutable
 internal data class PairingGateState(
     val shown: Boolean,
+    val supported: Boolean = true,
     val ready: Boolean,
     val lit: Boolean,
     val busy: Boolean,
@@ -121,9 +126,13 @@ internal fun rememberPairingGate(): PairingGateState {
     val reconnecting by controller.reconnecting.collectAsState()
     val foreground by AppVisibility.inForeground.collectAsState()
 
+    // 低于 Android 11 没有无线调试，配也无从配：引导页不摆、不去阻塞输入框（见
+    // ChatScreen 的 enabled），设备操作类工具会自己报错给模型。
+    val supported = PrivilegeSupport.available
+
     val ready = privilege is PrivilegeState.Ready
     val launching = privilege is PrivilegeState.Connecting
-    val needed = !ready && !reconnecting && !launching
+    val needed = supported && !ready && !reconnecting && !launching
     var shown by remember { mutableStateOf(needed) }
     LaunchedEffect(needed) { if (needed) shown = true }
 
@@ -140,6 +149,7 @@ internal fun rememberPairingGate(): PairingGateState {
         ?: (privilege as? PrivilegeState.Error)?.message
     return PairingGateState(
         shown = shown,
+        supported = supported,
         ready = ready,
         lit = lit,
         busy = busy,

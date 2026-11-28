@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -98,13 +99,16 @@ class MainActivity : ComponentActivity(), SetupActions {
     }
 
     override fun startPairing() {
-        // POST_NOTIFICATIONS 是 API 33 引入的运行时权限，minSdk 就是 33，不用再判版本。
-        val needsPermission = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        if (needsPermission) {
-            // 授权结果回来后再继续，见 notificationPermissionLauncher。
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            return
+        // POST_NOTIFICATIONS 是 API 33 引入的运行时权限；更早的系统装上就有，不用申请，
+        // 而且系统不认识这个权限，申请了也只会立刻回个拒绝。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val needsPermission = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            if (needsPermission) {
+                // 授权结果回来后再继续，见 notificationPermissionLauncher。
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
         }
         beginPairing()
     }

@@ -22,6 +22,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.wjz.kitten.R
 import me.wjz.kitten.privilege.PrivilegeManager
 import me.wjz.kitten.privilege.PrivilegeState
+import me.wjz.kitten.privilege.PrivilegeSupport
 import me.wjz.kitten.privilege.client.WirelessDebugController
 import me.wjz.kitten.ui.component.GlassButton
 import me.wjz.kitten.ui.component.GlassButtonStyle
@@ -48,6 +49,8 @@ fun PrivilegeSection(
     val controller = remember(context) { WirelessDebugController.getInstance(context) }
     val state by PrivilegeManager.state.collectAsState()
     val step by controller.step.collectAsState()
+    // Android 9/10 没有无线调试，整套配对流程无从谈起：状态换成一条说明，配对按钮不摆。
+    val supported = PrivilegeSupport.available
 
     GlassSection(backdrop = backdrop, modifier = modifier) {
         Column(
@@ -57,8 +60,15 @@ fun PrivilegeSection(
                 .padding(top = 6.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!supported) {
+                GlassStatus(
+                    text = stringResource(R.string.setup_privilege_unsupported),
+                    tone = GlassStatusTone.Warning,
+                )
+                return@Column
+            }
             // ADB 侧的进度只在还没就绪时才有意义。已经 Ready 了还追加一句
-            // "等待交回 binder"会自相矛盾——binder 早就交回来了，
+            // “等待交回 binder”会自相矛盾——binder 早就交回来了，
             // 那只是 ADB 链路的最后一个步骤名，后面本来就没有步骤了。
             val stepLabel = if (state is PrivilegeState.Ready) null else stepText(step)
             GlassStatus(

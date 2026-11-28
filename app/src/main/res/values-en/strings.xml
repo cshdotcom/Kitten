@@ -18,6 +18,7 @@
     <string name="setup_privilege_action_pair">Start pairing</string>
     <string name="setup_privilege_needs_notification">The pairing code goes in a notification — please allow notifications</string>
     <string name="setup_privilege_no_developer_options">Can\'t open Developer options — go to Settings → Developer options → Wireless debugging manually</string>
+    <string name="setup_privilege_unsupported">This system doesn\'t support enhanced mode: the “Wireless debugging” it relies on only exists on Android 11 and newer. Chat, reminders, calendar and phone status work as usual; operating other apps needs Android 11+.</string>
 
     <string name="setup_privilege_state_idle">Not connected</string>
     <string name="setup_privilege_state_connecting">Waiting for handshake</string>
@@ -29,6 +30,14 @@
     <string name="setup_privilege_step_launching">starting privileged process</string>
     <string name="setup_privilege_step_launched">started, waiting for binder</string>
     <string name="setup_privilege_step_failed">failed: %1$s</string>
+
+    <!-- Reminder notification that rings until dismissed -->
+    <string name="reminder_channel_name">Reminders</string>
+    <string name="reminder_channel_description">Things you asked Kitten to remind you of keep ringing until dismissed</string>
+    <string name="reminder_title">Kitten reminds you</string>
+    <string name="reminder_missed_title">A reminder went unanswered</string>
+    <string name="reminder_action_dismiss">Got it</string>
+    <string name="reminder_action_snooze">Remind me again in 10 minutes</string>
 
     <!-- Agent task notification -->
     <string name="agent_channel_name">Running tasks</string>

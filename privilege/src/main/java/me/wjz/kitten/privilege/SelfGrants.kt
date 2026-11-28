@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Process
 
 /**
@@ -34,19 +35,26 @@ import android.os.Process
  */
 object SelfGrants {
 
-    /** 用 pm grant 授的权限。 */
-    private val permissions = listOf(
-        "android.permission.WRITE_SECURE_SETTINGS",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.READ_CALENDAR",
-        "android.permission.WRITE_CALENDAR",
-    )
+    /**
+     * 用 pm grant 授的权限。POST_NOTIFICATIONS 的运行时语义是 API 33 才有的，更早的系统
+     * 不认识它（pm grant 会失败）也不需要它，干脆不进清单。
+     */
+    private val permissions = buildList {
+        add("android.permission.WRITE_SECURE_SETTINGS")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add("android.permission.POST_NOTIFICATIONS")
+        }
+        add("android.permission.READ_CALENDAR")
+        add("android.permission.WRITE_CALENDAR")
+    }
 
-    /** 用 appops set 打开的特殊权限（appops 命令里的名字）。 */
-    private val appOps = listOf(
-        "SCHEDULE_EXACT_ALARM",
-        "GET_USAGE_STATS",
-    )
+    /** 用 appops set 打开的特殊权限（appops 命令里的名字）。SCHEDULE_EXACT_ALARM 是 API 31 加的。 */
+    private val appOps = buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add("SCHEDULE_EXACT_ALARM")
+        }
+        add("GET_USAGE_STATS")
+    }
 
     /** 在 shell 里跑的那条命令。每一段用 `;` 串起来：哪一项失败了不影响别的。 */
     fun command(packageName: String): String = buildList {
@@ -63,13 +71,24 @@ object SelfGrants {
             hasUsageAccess(context)
 
     /** 能不能排精确到点的闹钟（AlarmManager 的 setAlarmClock、setExact*）。 */
-    fun canScheduleExactAlarms(context: Context): Boolean =
-        context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return false
+        // canScheduleExactAlarms 这个检查是 API 31 才有的；更早的系统装上就有
+        // SCHEDULE_EXACT_ALARM，想排就能排，不用问。
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
+    }
 
-    /** 有没有"使用情况访问权限"（应用使用记录要它）。 */
+    /** 有没有“使用情况访问权限”（应用使用记录要它）。 */
     fun hasUsageAccess(context: Context): Boolean {
         val appOps = context.getSystemService(AppOpsManager::class.java) ?: return false
-        val mode = appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        // unsafeCheckOpNoThrow 是 API 29 才有的（语义同，只是名字讲明了它绕代理）；
+        // Android 9 上用老的那个。
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        }
         return mode == AppOpsManager.MODE_ALLOWED
     }
 }

@@ -2,7 +2,7 @@
 
 <img src="markdown/banner.webp" alt="Kitten：你还能有 Kitten 聪明？！" width="100%" />
 
-<a href="https://github.com/WJZ-P/Kitten">
+<a href="https://github.com/cshdotcom/Kitten">
   <img src="markdown/icon.svg" alt="Kitten" width="150" height="150" />
 </a>
 
@@ -11,15 +11,16 @@
 她在后台另一块看不见的屏幕上干活，不抢你的屏幕；想看她在干什么，随时点开卡片围观她是怎么操作副屏的！
 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="license" /></a>
-<img src="https://img.shields.io/badge/Android-13%2B-3ddc84?logo=android&logoColor=white" alt="Android 13+" />
+<img src="https://img.shields.io/badge/Android-9%2B-3ddc84?logo=android&logoColor=white" alt="Android 9+" />
 <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white" alt="Kotlin" />
-<a href="https://github.com/WJZ-P/Kitten/stargazers"><img src="https://img.shields.io/github/stars/WJZ-P/Kitten?style=flat&logo=github&label=Star" alt="stars" /></a>
+<a href="https://github.com/cshdotcom/Kitten/stargazers"><img src="https://img.shields.io/github/stars/cshdotcom/Kitten?style=flat&logo=github&label=Star" alt="stars" /></a>
+<a href="https://github.com/cshdotcom/Kitten/actions"><img src="https://img.shields.io/github/actions/workflow/status/cshdotcom/Kitten/android.yml?branch=main&logo=github&label=CI" alt="CI" /></a>
 
 <a href="#看她干活">看她干活</a>
 ·
-<a href="https://github.com/WJZ-P/Kitten/issues">报告 Bug</a>
+<a href="https://github.com/cshdotcom/Kitten/issues">报告 Bug</a>
 ·
-<a href="https://github.com/WJZ-P/Kitten/issues">提出新特性</a>
+<a href="https://github.com/cshdotcom/Kitten/issues">提出新特性</a>
 
 </div>
 
@@ -67,7 +68,7 @@ https://github.com/user-attachments/assets/1a5e03f8-8d3e-4475-b203-955b925b2105
 
 ## 三步上手
 
-1. **装上**：去 [Releases](https://github.com/WJZ-P/Kitten/releases) 下载最新的 `Kitten-v版本号-release.apk` 装上。现在还是测试版，遇到问题欢迎[提 issue](https://github.com/WJZ-P/Kitten/issues)。
+1. **装上**：去 [Releases](https://github.com/cshdotcom/Kitten/releases) 下载最新的 `Kitten-v版本号-release.apk` 装上。现在还是测试版，遇到问题欢迎[提 issue](https://github.com/cshdotcom/Kitten/issues)。
 2. **配对增强模式**：第一次打开 Kitten，对话页会显示配对引导：点中间的大圆，照着大圆下面的步骤打开「无线调试 › 使用配对码配对设备」，在 Kitten 弹出的通知里填上配对码。**只需要配一次，全程在手机上完成，不用电脑。**
 3. **接上模型**：设置 › 模型服务商，选一个预设填上 Key（DeepSeek、通义千问、智谱 GLM、Moonshot、OpenAI、Anthropic、本地 Ollama），或者自己填任意 OpenAI 兼容 / Anthropic 格式的地址。
 
@@ -95,10 +96,10 @@ https://github.com/user-attachments/assets/1a5e03f8-8d3e-4475-b203-955b925b2105
 
 | | |
 |---|---|
-| 系统 | Android 13 及以上 |
+| 系统 | Android 9 及以上（对话、提醒、日历、看手机状态这些核心功能）；要操作其他应用（增强模式）需 Android 11 及以上 |
 | 增强模式 | 要能打开「无线调试」，并且连着 Wi-Fi |
 
-主要在小米 HyperOS 上开发和测试。别的系统上遇到问题，欢迎[提 issue](https://github.com/WJZ-P/Kitten/issues)。
+主要在小米 HyperOS 上开发和测试。别的系统上遇到问题，欢迎[提 issue](https://github.com/cshdotcom/Kitten/issues)。
 
 ## 隐私与安全
 
@@ -111,6 +112,8 @@ https://github.com/user-attachments/assets/1a5e03f8-8d3e-4475-b203-955b925b2105
 
 <details>
 <summary><b>常见问题</b></summary>
+
+**Android 9/10 能用哪些功能？** 对话、模型、提醒、日历、应用使用记录、看手机状态这些都能用；操作其他应用（增强模式）不行——它靠的「无线调试」是 Android 11 才有的系统功能，设置里会如实提示。
 
 **无线调试自己关掉了？** 重启手机、换了 Wi-Fi，系统都会把它关掉。重启之后 Kitten 会自己把它打开、连回去；换了 Wi-Fi 的话，在系统设置里把无线调试重新打开，回到 Kitten 就会自己连上，不用重新配对。实在连不上，对话页会重新出现配对引导，点中间的大圆重新配对就好。
 
@@ -130,7 +133,7 @@ https://github.com/user-attachments/assets/1a5e03f8-8d3e-4475-b203-955b925b2105
 
 ## ⭐ Star 历史
 
-[![Stargazers over time](https://starchart.cc/WJZ-P/Kitten.svg?variant=adaptive)](https://starchart.cc/WJZ-P/Kitten)
+[![Stargazers over time](https://starchart.cc/cshdotcom/Kitten.svg?variant=adaptive)](https://starchart.cc/cshdotcom/Kitten)
 
 ## 友情链接
 

@@ -2,6 +2,7 @@ package com.dianming.phoneapp
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 
@@ -40,10 +41,15 @@ class MyAccessibilityService : AccessibilityService() {
 
         // 带上 displayId：副屏方案成不成立，全看无障碍能不能感知到主屏之外的窗口。
         // 实测（HyperOS/Android 16）是可以的——应用只存在于副屏时，这里照样收得到事件。
-        Log.d(TAG, "Window changed: ${event.packageName} @display=${event.displayId}")
+        // getDisplayId 是 API 33 才有的，老系统退回不带屏号的日志。
+        val displayPart =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) " @display=${event.displayId}" else ""
+        Log.d(TAG, "Window changed: ${event.packageName}$displayPart")
 
-        // getWindows() 只覆盖默认屏，getWindowsOnAllDisplays() 才看得到副屏。
+        // getWindows() 只覆盖默认屏，getWindowsOnAllDisplays()（API 30）才看得到副屏。
+        // Android 9/10 上没有多屏一说，也不会有副屏，直接不查。
         // 这行同时验证了"能不能真的读到副屏的节点"，而不只是"收得到事件"。
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         runCatching {
             windowsOnAllDisplays.let { byDisplay ->
                 if (byDisplay.size() <= 1) return@let

@@ -16,7 +16,7 @@ Kitten 是一个住在安卓手机里的猫娘 AI 助手：一句话帮用户回
 - 增强能力（可选）：`privilege` 模块，通过无线调试配对拿到 ADB 权限
 - 模型：`llm/`，支持 OpenAI、Anthropic 两种协议，可配置多家服务商并切换
 
-技术栈：Kotlin、Jetpack Compose、Kyant 的 backdrop 2.0.1（液态玻璃）、OkHttp；compileSdk / targetSdk 37，minSdk 33。
+技术栈：Kotlin、Jetpack Compose、Kyant 的 backdrop 2.0.1（液态玻璃）、OkHttp；compileSdk / targetSdk 37，minSdk 28（核心功能支持 Android 9+；增强模式要无线调试，Android 11 起）。
 
 ## UI：液态玻璃风格为主
 

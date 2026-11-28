@@ -2,10 +2,12 @@ package me.wjz.kitten.privilege.server
 
 import android.content.AttributionSource
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
 import android.util.Log
+import androidx.annotation.RequiresApi
 import me.wjz.kitten.privilege.ipc.BinderContainer
 import me.wjz.kitten.privilege.ipc.PrivilegeContract
 
@@ -18,10 +20,10 @@ import me.wjz.kitten.privilege.ipc.PrivilegeContract
  * 这里用到 getContentProviderExternal / IContentProvider.call 等隐藏 API。
  * 特权进程不是正常的 App 进程，没有 non-SDK 接口限制，可以直接反射调用。
  *
- * IContentProvider.call 的签名在不同 Android 版本上差异很大，这里只实现 API 31+
- * 带 AttributionSource 的那一版。这也是 minSdk 必须 ≥ 31 的直接原因——低于 31
- * 这条交回 binder 的路走不通，整个特权链路就是空的。minSdk 实际定在 33，
- * 理由见 app/build.gradle.kts。
+ * IContentProvider.call 的签名在不同 Android 版本上差异很大：API 31+ 是带 AttributionSource
+ * 的那一版，API 30 及更早是 (String callingPkg, ...) 的旧签名。两版都实现——0.2.0 起
+ * minSdk 降到 28，Android 11 上特权链路走旧签名那条退路；Android 9/10 没有无线调试，
+ * 特权进程根本拉不起来，自然到不了这里。
  */
 internal object BinderSender {
 
@@ -108,8 +110,33 @@ internal object BinderSender {
         method.invoke(am, authority, token, USER_ID)
     }
 
-    /** API 31+: IContentProvider.call(AttributionSource, String authority, String method, String arg, Bundle) */
+    /** IContentProvider.call：API 31+ 带 AttributionSource，更早是 (String callingPkg, ...) 的旧签名。 */
     private fun callProvider(provider: Any, extras: Bundle): Bundle? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return callProviderAttributed(provider, extras)
+        }
+        // 旧签名。特权进程只会在支持无线调试的系统上被拉起（见 PrivilegeSupport），
+        // 实际能走到这里的是 Android 11；再早的 4 参签名也一并认着，多一条退路。
+        val methods = provider.javaClass.methods
+        val call = methods.firstOrNull { m ->
+            m.name == "call" &&
+                m.parameterTypes.size == 5 &&
+                m.parameterTypes[0] == String::class.java
+        } ?: methods.firstOrNull { m ->
+            m.name == "call" &&
+                m.parameterTypes.size == 4 &&
+                m.parameterTypes[0] == String::class.java
+        } ?: throw NoSuchMethodException("找不到 IContentProvider.call(String, ...)")
+        return if (call.parameterTypes.size == 5) {
+            call.invoke(provider, TARGET_PACKAGE, AUTHORITY, PrivilegeContract.METHOD_SEND_BINDER, null, extras)
+        } else {
+            call.invoke(provider, TARGET_PACKAGE, PrivilegeContract.METHOD_SEND_BINDER, null, extras)
+        } as? Bundle
+    }
+
+    /** API 31+: call(AttributionSource, String authority, String method, String arg, Bundle) */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun callProviderAttributed(provider: Any, extras: Bundle): Bundle? {
         val attributionSource = AttributionSource.Builder(Process.myUid())
             .setPackageName(TARGET_PACKAGE)
             .build()
