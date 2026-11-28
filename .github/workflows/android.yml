@@ -36,14 +36,21 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # Runner 镜像不带 Android SDK：装上官方命令行工具（sdkmanager 进 PATH，ANDROID_HOME 设好）。
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # Runner 镜像预装了 Android SDK（/usr/local/lib/android/sdk），只是 sdkmanager 不在
+      # PATH 上。不用 android-actions/setup-android：它的内置步骤会去找已下架的 tools 包，失败。
+      # 这里直接用绝对路径调 sdkmanager 补装本项目要的组件，并把 ANDROID_HOME 交给后面的
+      # Gradle 步骤（AGP 认这个环境变量）。
       - name: Install Android SDK components
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" > /dev/null
+          SDK_ROOT=/usr/local/lib/android/sdk
+          SDKMANAGER=$(ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | grep -v '/latest/' | sort -V | tail -1)
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" > /dev/null
 
       # 四个 secret 都配齐才解码并导出 ANDROID_* 环境变量；后面所有构建步骤共用。
       # 没配齐就跳过：assembleRelease 产出的仍是可安装性不受影响的 unsigned 包（复刻仓库的场景）。
