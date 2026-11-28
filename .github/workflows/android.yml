@@ -36,6 +36,10 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # Runner 镜像不带 Android SDK：装上官方命令行工具（sdkmanager 进 PATH，ANDROID_HOME 设好）。
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android SDK components
         run: |
           yes | sdkmanager --licenses > /dev/null || true
